@@ -16,9 +16,10 @@ its `net` component, so the package builds no crate.
 loft install server   # also pulls `web` (shared binary-pack helpers)
 ```
 
-Then `use server;` in your program. `--native` is required to run a real
-server (the socket layer is native code; it is not available under
-`--interpret`-only or `--html`/wasm).
+Then `use server::*;` in your program (`*` brings `Server`'s `operator next`
+into scope so `for req in srv` compiles). `server` runs on both `--interpret`
+and compiled `--native` builds via loft's `net` component; it is unavailable
+only on `--html`/wasm, where a browser cannot open a listening socket.
 
 ## HTTP server
 
@@ -183,7 +184,10 @@ fn main() {
 
 A `WsEvent` carries `connected` / `message` / `http` (mutually-exclusive
 booleans), `cid` (the client id; `-1` for `http`), `msg_id` + `payload` (the
-split message; empty for non-message events), and `path` (for `http` events).
+split message; empty for non-message events), `path` (for `http` events; `""`
+otherwise), and `headers` (`text`, the upgrade request headers on `connected`
+events as one `"Key: Value"` per line, `""` otherwise; read one with
+`ev.header(name)`).
 
 - `srv.allow_origins(origins)` — name the origins whose pages may open a WebSocket here,
   e.g. `["https://game.example"]`.  A browser lets any page open a WebSocket to any

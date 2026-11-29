@@ -84,5 +84,8 @@ fn output_is_bytes() {
 //
 // - `tests/worked-examples.loft` — `@SSH-001` and `@SSH-002`, the two points above in full.
 // - `tests-network/login_reject.loft` — a wrong password refused by a real `sshd`.
-// - The README's Security section: the password is never stored, and the server's host key
-//   is not checked against a known-hosts list.
+// - The README's Security section: the password is never stored; plain `connect` accepts
+//   whatever host key the server holds, while `connect_pinned(host, port, key)` keeps the
+//   session only for the `SHA256:…` key you name (closing any other before a password is sent)
+//   and `session.host_key()` reports the server's key before `login` for a program that keeps
+//   its own list.
