@@ -24,6 +24,9 @@ fn primitive(name: text) -> boolean {
     "Server", "WebSocket", "Request", "WsEvent",
     "listen", "try_listen", "listen_on", "try_listen_on", "listen_tls", "try_listen_tls",
     "try_listen_tls_on", "bound", "next", "next_nonblocking", "close",
+    // The one take `next` makes, as a call: an operator is reached only through its form
+    // (`for req in srv`), so a single request or frame is taken by this name (loft @C176).
+    "receive",
     "respond", "respond_typed", "respond_bytes", "respond_with_headers", "respond_html",
     "respond_css", "respond_js", "respond_loft", "respond_404", "header", "cors_headers",
     "serve_range", "serve_data",

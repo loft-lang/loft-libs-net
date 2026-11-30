@@ -131,8 +131,9 @@ request (`206` slice), and otherwise the full `200`. Pass `etag` / `origin` as
 ## WebSocket — single client
 
 After a connection is accepted, `ws_upgrade()` upgrades it to a `WebSocket`
-(returns `null` if the request was not a WebSocket handshake). `next()` reads
-the next message and returns `null` when the peer closes.
+(returns `null` if the request was not a WebSocket handshake). `receive()` reads
+the next message and returns `null` when the peer closes; `for msg in ws` walks
+them until then.
 
 ```loft
 use server::*;
@@ -142,9 +143,7 @@ fn main() {
   for req in srv {
     ws = server::ws_upgrade();
     if ws == null { req.respond_404(); continue; }
-    while true {
-      msg = ws.next();             // null when the client disconnects
-      if msg == null { break; }
+    for msg in ws {                // ends when the client disconnects
       _ = ws.send(msg);            // echo it back
     }
     ws.close();
@@ -152,10 +151,10 @@ fn main() {
 }
 ```
 
-`WebSocket` methods: `next() -> text?`, `send(msg) -> boolean`,
+`WebSocket` methods: `receive() -> text?`, `send(msg) -> boolean`,
 `send_binary(msg) -> boolean` (opcode-2 binary frame — loft `text` is a byte
 buffer), `last_opcode() -> integer` (1 = text, 2 = binary, 8 = close, after a
-`next`), and `close()`.
+`receive`), and `close()`.
 
 ## WebSocket — many clients
 

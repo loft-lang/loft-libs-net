@@ -19,7 +19,7 @@
 //     if !srv.bound() { return; }          // the port was taken; nothing halted
 //
 //     while running {
-//       req = srv.next();                  // blocks until someone connects
+//       req = srv.receive() ?? break;      // blocks until someone connects
 //       if req.path == "/" {
 //         req.respond_html("<h1>hello</h1>");
 //       } else if req.path == "/style.css" {
@@ -39,8 +39,8 @@
 // `"body {{ color: red }}"` is the string above.  This bites `respond_css` and
 // `respond_js` hardest, because those bodies are mostly braces.
 //
-// `for req in srv { … }` is the same loop: `next` is an `operator next`, the one
-// `for` calls, and the walk ends when it answers null.
+// `for req in srv { … }` is the same loop: `operator next` answers `receive`, and the walk
+// ends when it answers null.
 
 // --- Types (must come before all functions) ---
 
@@ -237,7 +237,7 @@ pub fn bound(self: Server) -> boolean {
   self.handle >= 0
 }
 
-// Non-blocking variant of `next()`.  Returns null immediately if no
+// Non-blocking variant of `receive()`.  Returns null immediately if no
 // connection is pending.  Use this when the server interleaves HTTP
 // accept with multi-client WS polling on a single port (single_port
 // audience demo / future TTT-style multi-tab apps).
@@ -254,10 +254,9 @@ pub fn next_nonblocking(self: Server) -> Request? {
 // BLOCK until a client connects, and answer its request.  The heart of stack 1:
 // call it in a loop, respond exactly once, and the connection closes.
 //
-// Null when the listener can no longer accept, which ends a `for req in srv`.
-// `next_nonblocking` is the variant that answers null immediately when nobody is
-// waiting.
-pub operator next(self: Server) -> Request? {
+// Null when the listener can no longer accept.  `next_nonblocking` is the variant that
+// answers null immediately when nobody is waiting.
+pub fn receive(self: Server) -> Request? {
   if !tcp_accept(self.handle) { return null; }
   Request {
     method: tcp_method(),
@@ -265,6 +264,12 @@ pub operator next(self: Server) -> Request? {
     body: tcp_body(),
     headers: tcp_headers().split('\n')
   }
+}
+
+// `for req in srv { … }` serves request after request, and ends when the listener can no
+// longer accept — `receive` in a loop.
+pub operator next(self: Server) -> Request? {
+  self.receive()
 }
 
 // Answer with `text/plain` and CLOSE the connection.  Exactly one respond per
@@ -490,9 +495,14 @@ pub fn ws_upgrade() -> WebSocket? {
 // which is what lets a `while` over it end cleanly.
 //
 // Ask `last_opcode()` afterwards to tell a text frame from a binary one.
-pub operator next(self: WebSocket) -> text? {
+pub fn receive(self: WebSocket) -> text? {
   if !ws_recv_native(self.ws_id) { return null; }
   ws_message_native()
+}
+
+// `for msg in ws { … }` walks the frames until the socket is done — `receive` in a loop.
+pub operator next(self: WebSocket) -> text? {
+  self.receive()
 }
 
 // Send a TEXT frame.  False means the peer is gone — the return is the
