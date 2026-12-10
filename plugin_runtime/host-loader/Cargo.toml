@@ -27,3 +27,7 @@ wasmtime = { version = "27", default-features = false, features = ["cranelift", 
 [[bin]]
 name = "load-plugin"
 path = "src/main.rs"
+
+[dev-dependencies]
+# The hostile plugins of tests/limits.rs are written as wasm text.
+wat = "1"
