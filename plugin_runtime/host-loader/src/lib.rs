@@ -14,7 +14,24 @@
 // or re-serialized module.
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-use wasmtime::{Engine, Instance, Memory, Module, Store, TypedFunc};
+use wasmtime::{
+    Config, Engine, Instance, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc,
+};
+
+/// The most memory one plugin instance may hold: a `memory.grow` past it fails inside the
+/// plugin, as on a full machine.
+pub const PLUGIN_MEMORY_MAX: usize = 64 << 20;
+
+/// The fuel one ABI call may burn (about one unit a wasm instruction): a plugin that does not
+/// return within it traps, and the call answers an error.
+pub const PLUGIN_FUEL_PER_CALL: u64 = 1_000_000_000;
+
+/// The engine plugins run on: it meters fuel, which `PluginInstance::new` requires.
+pub fn plugin_engine() -> Engine {
+    let mut config = Config::new();
+    config.consume_fuel(true);
+    Engine::new(&config).expect("an engine that meters fuel")
+}
 
 /// Why a plugin was rejected.  Every variant is a *refusal to run code* — the
 /// gate never falls open.
@@ -120,7 +137,7 @@ impl std::error::Error for LoadError {}
 /// A loaded, instantiated plugin: the embedder that drives the six exports
 /// over the (ptr,len)->(ptr,len) byte-buffer ABI (DESIGN.md § E1).
 pub struct PluginInstance {
-    store: Store<()>,
+    store: Store<StoreLimits>,
     memory: Memory,
     alloc: TypedFunc<u32, u32>,
     dealloc: TypedFunc<(u32, u32), ()>,
@@ -137,8 +154,20 @@ impl PluginInstance {
     /// alloc/dealloc/memory the host drives.  Errors if any export is missing
     /// or has the wrong signature — a module that passed the gate but doesn't
     /// implement the ABI is an author bug, not a trust failure.
+    ///
+    /// The instance holds at most `PLUGIN_MEMORY_MAX` bytes, and each ABI call burns at most
+    /// `PLUGIN_FUEL_PER_CALL`; an engine that does not meter fuel (not `plugin_engine()`) is
+    /// refused rather than run without the bound.
     pub fn new(engine: &Engine, module: &Module) -> Result<Self, String> {
-        let mut store = Store::new(engine, ());
+        let limits = StoreLimitsBuilder::new()
+            .memory_size(PLUGIN_MEMORY_MAX)
+            .instances(1)
+            .build();
+        let mut store = Store::new(engine, limits);
+        store.limiter(|l| l);
+        store
+            .set_fuel(PLUGIN_FUEL_PER_CALL)
+            .map_err(|_| "the engine does not meter fuel: build it with plugin_engine()")?;
         let instance =
             Instance::new(&mut store, module, &[]).map_err(|e| format!("instantiate: {e}"))?;
         let memory = instance
@@ -178,11 +207,25 @@ impl PluginInstance {
         Ok((ptr, len))
     }
 
+    /// A fresh fuel budget for the ABI call about to start.
+    fn arm(&mut self) -> Result<(), String> {
+        self.store
+            .set_fuel(PLUGIN_FUEL_PER_CALL)
+            .map_err(|e| format!("fuel: {e}"))
+    }
+
     /// Unpack an export's `(ptr<<32)|len` return, copy the bytes out, and free
-    /// the wasm-side buffer.
+    /// the wasm-side buffer.  A buffer that does not lie inside the plugin's memory is
+    /// refused before anything is allocated for it.
     fn wasm_to_host(&mut self, packed: u64) -> Result<Vec<u8>, String> {
         let ptr = (packed >> 32) as u32;
         let len = (packed & 0xFFFF_FFFF) as u32;
+        let size = self.memory.data_size(&self.store) as u64;
+        if u64::from(ptr) + u64::from(len) > size {
+            return Err(format!(
+                "the plugin answered {len} bytes at {ptr}, outside its {size}-byte memory"
+            ));
+        }
         let mut out = vec![0u8; len as usize];
         if len != 0 {
             self.memory
@@ -198,6 +241,7 @@ impl PluginInstance {
     // --- the six ABI calls ---
 
     pub fn initial_state(&mut self) -> Result<Vec<u8>, String> {
+        self.arm()?;
         let packed = self
             .initial_state
             .call(&mut self.store, ())
@@ -206,6 +250,7 @@ impl PluginInstance {
     }
 
     pub fn apply_op(&mut self, state: &[u8], op: &[u8]) -> Result<Vec<u8>, String> {
+        self.arm()?;
         let (sp, sl) = self.host_to_wasm(state)?;
         let (op_p, op_l) = self.host_to_wasm(op)?;
         let packed = self
@@ -219,6 +264,7 @@ impl PluginInstance {
     }
 
     pub fn make_op(&mut self, state: &[u8], action: &[u8]) -> Result<Vec<u8>, String> {
+        self.arm()?;
         let (sp, sl) = self.host_to_wasm(state)?;
         let (ap, al) = self.host_to_wasm(action)?;
         let packed = self
@@ -231,6 +277,7 @@ impl PluginInstance {
     }
 
     pub fn render(&mut self, state: &[u8]) -> Result<Vec<u8>, String> {
+        self.arm()?;
         let (sp, sl) = self.host_to_wasm(state)?;
         let packed = self
             .render
@@ -241,6 +288,7 @@ impl PluginInstance {
     }
 
     pub fn snapshot(&mut self, state: &[u8]) -> Result<Vec<u8>, String> {
+        self.arm()?;
         let (sp, sl) = self.host_to_wasm(state)?;
         let packed = self
             .snapshot
@@ -251,6 +299,7 @@ impl PluginInstance {
     }
 
     pub fn load_snapshot(&mut self, bytes: &[u8]) -> Result<Vec<u8>, String> {
+        self.arm()?;
         let (bp, bl) = self.host_to_wasm(bytes)?;
         let packed = self
             .load_snapshot

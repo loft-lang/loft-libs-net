@@ -20,7 +20,6 @@
 //   keys/authorB/registry-signing-key.pub   untrusted public key (hex)
 
 use std::path::PathBuf;
-use wasmtime::Engine;
 use zt_e_host_loader::{hex_to_key, verify_then_load, LoadError, PluginInstance, Reject};
 
 fn staging() -> PathBuf {
@@ -53,7 +52,7 @@ fn key_b() -> [u8; 32] {
 
 #[test]
 fn f1_signed_accepts_and_runs() {
-    let engine = Engine::default();
+    let engine = zt_e_host_loader::plugin_engine();
     let module = verify_then_load(&engine, &wasm_bytes(), &sig_a(), &[key_a()])
         .expect("F1: a correctly-signed plugin must be accepted");
 
@@ -72,7 +71,7 @@ fn f1_signed_accepts_and_runs() {
 
 #[test]
 fn f2_tampered_rejects() {
-    let engine = Engine::default();
+    let engine = zt_e_host_loader::plugin_engine();
     let mut tampered = wasm_bytes();
     // flip a byte deep in the code section (not the magic header), so it is a
     // genuine content change the signature no longer covers.
@@ -91,7 +90,7 @@ fn f2_tampered_rejects() {
 
 #[test]
 fn f3_unsigned_rejects() {
-    let engine = Engine::default();
+    let engine = zt_e_host_loader::plugin_engine();
     // empty signature
     assert_eq!(
         verify_then_load(&engine, &wasm_bytes(), &[], &[key_a()]).err(),
@@ -116,7 +115,7 @@ fn f3_unsigned_rejects() {
 
 #[test]
 fn f4_wrong_key_rejects() {
-    let engine = Engine::default();
+    let engine = zt_e_host_loader::plugin_engine();
     // B's signature is cryptographically VALID — but we trust only A.
     let r = verify_then_load(&engine, &wasm_bytes(), &sig_b(), &[key_a()]);
     assert_eq!(
@@ -137,7 +136,7 @@ fn f4_wrong_key_rejects() {
 
 #[test]
 fn f6_empty_trust_list_rejects() {
-    let engine = Engine::default();
+    let engine = zt_e_host_loader::plugin_engine();
     let r = verify_then_load(&engine, &wasm_bytes(), &sig_a(), &[]);
     assert_eq!(
         r.err(),
@@ -150,7 +149,7 @@ fn f6_empty_trust_list_rejects() {
 
 #[test]
 fn multi_key_any_trusted_accepts() {
-    let engine = Engine::default();
+    let engine = zt_e_host_loader::plugin_engine();
     // trust both B and A; A's signature must still verify (A is in the set).
     assert!(
         verify_then_load(&engine, &wasm_bytes(), &sig_a(), &[key_b(), key_a()]).is_ok(),

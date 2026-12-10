@@ -10,7 +10,6 @@
 // = accepted and ran; exit 2 = REJECTED by the gate; exit 1 = usage / other.
 
 use std::process::exit;
-use wasmtime::Engine;
 use zt_e_host_loader::{verify_then_load, hex_to_key, LoadError, PluginInstance};
 
 fn die(msg: &str) -> ! {
@@ -34,7 +33,7 @@ fn main() {
         .map(|h| hex_to_key(h).unwrap_or_else(|e| die(&format!("trusted key {h}: {e}"))))
         .collect();
 
-    let engine = Engine::default();
+    let engine = zt_e_host_loader::plugin_engine();
     let module = match verify_then_load(&engine, &wasm, &sig, &trusted) {
         Ok(m) => {
             println!("GATE: ACCEPTED — signature verified against a trusted author");
