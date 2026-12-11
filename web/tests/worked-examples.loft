@@ -24,6 +24,7 @@ use web::*;
 // twice answers an empty buffer the second time.  The returned `text` is only valid
 // until the next `pack_take`, so send or copy it before building the next blob.  Measure
 // it with `size()` (bytes); `len()` counts characters and will disagree.
+#test
 fn test_pack_protocol_carries_the_zero_byte() {
   // A three-byte frame whose middle field is zero — the shape interpolation loses.
   web::pack_reset();
@@ -53,6 +54,7 @@ fn test_pack_protocol_carries_the_zero_byte() {
 // helper exists for.  Test `< 0` instead.  Note the argument order too: `(idx, text)`,
 // not the `(text, idx)` every other accessor takes — it is fixed by what the C-ABI
 // auto-marshal supports, so it will not change to match.
+#test
 fn test_byte_at_reports_out_of_range_as_minus_one() {
   web::pack_reset();
   web::pack_u8(0x41);
@@ -78,6 +80,7 @@ fn test_byte_at_reports_out_of_range_as_minus_one() {
 // the link state is the traffic: `send` answers false while the connection is in
 // backoff (retry after the next `pump`), and `try_recv` answers null for "nothing
 // pending", which an idle healthy link answers just as often as a down one.
+#test
 fn test_ws_handler_is_not_a_connection() {
   // The one null case: a URL that cannot be parsed at all.
   malformed = web::ws_handler("not-a-url");

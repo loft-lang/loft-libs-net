@@ -43,6 +43,7 @@ fn primitive(name: text) -> boolean {
   false
 }
 
+#test
 fn test_server_exports_only_transport_primitives() {
   outside = "";
   seen = 0;

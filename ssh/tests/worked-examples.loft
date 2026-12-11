@@ -22,6 +22,7 @@ use ssh::*;
 // and never once reports a problem.  Check `ok()` right after `connect`, before
 // authenticating; after that, `is_open()` is the per-iteration question, because the
 // remote can close the channel on a session that connected perfectly well.
+#test
 fn test_a_failed_session_is_silent_not_fatal() {
   // Port 1 is privileged and unbound, so this is a refused connection.
   s = ssh::connect("127.0.0.1", 1);
@@ -46,6 +47,7 @@ fn test_a_failed_session_is_silent_not_fatal() {
 // — silently, since both are integers and the loop simply ends early.  `size` is the
 // byte count and is what `byte_at` is indexed against; out of range answers -1, which is
 // how a decoder tells the end of the stream from a legitimate 0 byte in it.
+#test
 fn test_recv_is_bytes_so_bound_the_loop_with_size() {
   // One ASCII byte then a two-byte UTF-8 character: three bytes, two characters.
   stream = "aé";
