@@ -64,6 +64,7 @@ fn act(role: integer) -> text {
 }
 
 // Guards the finding written up in doc/security/2026-11-server-dropped-frame-log.md.
+#test
 fn test_a_dropped_frame_is_logged_by_its_size() {
   before = len(file(LOG).content() ?? "");
   answers = "";

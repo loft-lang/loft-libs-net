@@ -5,6 +5,7 @@
 // `WsEvent` is readable outside this library, `path` included.
 use server::*;
 
+#test
 fn test_an_http_event_says_its_path() {
   e = WsEvent { connected: false, message: false, http: true, cid: -1, msg_id: 0, payload: "", path: "/tiles/3" };
   assert(e.http && e.path == "/tiles/3", "an http event carries its path, got {e.path}");

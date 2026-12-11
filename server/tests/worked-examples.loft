@@ -22,6 +22,7 @@ use server::*;
 // contains `:` — an `Origin` with a port, a `Date`, an `If-Range` — which is exactly
 // what a hand-rolled `h.split(':')[1]` silently truncates.  An absent header answers
 // "" and never null, so test it with `.len() == 0` and skip the `??`.
+#test
 fn test_header_folds_case_and_keeps_colons() {
   req = server::Request {
     method: "GET",
@@ -48,6 +49,7 @@ fn test_header_folds_case_and_keeps_colons() {
 // `header` matches a whole key, never a prefix of one: "Host" is not "Hostname".  A line
 // shorter than the name, an empty line, an empty value and a space before the ':' each
 // answer "" rather than a neighbour's value, and the first of two equal keys wins.
+#test
 fn test_header_matches_the_whole_key() {
   req = server::Request {
     method: "GET",
@@ -76,6 +78,7 @@ fn test_header_matches_the_whole_key() {
 // CORS preflight, `If-None-Match`, a byte range, a HEAD, or the plain 200 — so a
 // handler that calls it is done with that request.  Pick `serve_data` unless you need
 // the branch, and treat `serve_range`'s false as the only case you must handle.
+#test
 fn test_serve_range_declines_and_serve_data_never_does() {
   body = "0123456789";
   extra: vector<text> = [];
