@@ -65,7 +65,7 @@ fn click_and_expect(h: web::WsHandler, r: integer, c: integer,
     println("v3-probe: prefix-mismatch want=\"{want_prefix}\" got=\"{msg}\"");
     return null;
   }
-  msg[want_prefix.len()..]
+  msg[want_prefix.size()..]
 }
 
 fn main() {

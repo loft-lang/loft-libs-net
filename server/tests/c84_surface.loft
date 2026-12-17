@@ -50,7 +50,7 @@ fn test_server_exports_only_transport_primitives() {
   for l in file("../src/server.loft").lines() {
     for kw in ["pub fn ", "pub operator ", "pub struct ", "pub enum ", "pub type "] {
       if l.starts_with(kw) {
-        rest = l[len(kw)..];
+        rest = l[size(kw)..];
         stop = len(rest);
         for c in ["(", " ", "<", "{{", ";"] {
           at = rest.find(c) ?? stop;
