@@ -3,9 +3,9 @@
 // --- HTTP Server + WebSocket ---
 //
 // Two stacks:
-//   1. Single-client HTTP / WebSocket: `listen` + `next` + `ws_upgrade`.
+//   1. Single-client HTTP / WebSocket: `listen` + `receive` + `ws_upgrade`.
 //      Use this for one-off request handlers.  ONE connection is served at a
-//      time: `next` blocks until a client arrives and `respond` closes it.
+//      time: `receive` blocks until a client arrives and `respond` closes it.
 //   2. Multi-client WebSocket: `srv.run(on_event)`.
 //      The clean event-driven surface used by multiplayer servers.
 //      Loft programs register ONE handler `fn(WsEvent)` and the runtime
@@ -45,19 +45,19 @@
 // --- Types (must come before all functions) ---
 
 // A listening server, as a native socket handle.  `listen` opens one (`listen_on`,
-// `listen_tls` and the `try_` forms too), and `next` waits for its next request.
+// `listen_tls` and the `try_` forms too), and `receive` waits for its next request.
 pub struct Server {
   pub handle: integer
 }
 
 // An upgraded WebSocket connection, as a native handle.  `ws_upgrade` makes one from the
-// current request; `next` reads a message and `send` writes one.
+// current request; `receive` reads a message and `send` writes one.
 pub struct WebSocket {
   pub ws_id: integer
 }
 
 // One HTTP request: its method, path and body, and its headers as `Key: Value` lines.
-// `next` on a `Server` answers one, and `respond` or one of its variants answers it.
+// `receive` on a `Server` answers one, and `respond` or one of its variants answers it.
 pub struct Request {
   pub method: text,
   pub path: text,
@@ -480,7 +480,7 @@ pub fn close(self: Server) {
 
 // --- Single-client WebSocket API ---
 
-// Turn the connection the last `next` handed over into a WebSocket.  Answers
+// Turn the connection the last `receive` handed over into a WebSocket.  Answers
 // null if the request was not a valid upgrade — check before using it.
 //
 // Takes no request argument because it acts on the one parked connection: this
@@ -518,8 +518,8 @@ pub fn send_binary(self: WebSocket, msg: text) -> boolean {
   ws_send_binary_native(self.ws_id, msg)
 }
 
-// Opcode of the last frame returned by `next` on this socket.
-// Use after `next` to decide whether to interpret the payload
+// Opcode of the last frame returned by `receive` on this socket.
+// Use after `receive` to decide whether to interpret the payload
 // as utf-8 text or as a binary blob.
 pub fn last_opcode(self: WebSocket) -> integer {
   _ = self;
