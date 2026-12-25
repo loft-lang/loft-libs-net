@@ -24,7 +24,8 @@ only on `--html`/wasm, where a browser cannot open a listening socket.
 ## HTTP server
 
 `listen` opens a port and returns a `Server`. Iterating the server yields one
-`Request` per connection (`next` blocks until a client connects). Answer each
+`Request` per connection, waiting until a client connects; `srv.receive()` asks for one
+outside a loop, and answers null when the listener can take no more. Answer each
 request with one of the `respond*` methods, which sends the reply and closes
 the connection.
 
@@ -34,11 +35,21 @@ caller to act on, so the only output your program produces is its own. Set
 on stderr while developing.
 
 **If the port cannot be taken, `listen` halts** with a message naming the port. That is
-deliberate: a server that did not get its port cannot do its job, and the previous
-behaviour — hand back a `Server` that accepts nothing — was invisible from inside the
-process (every call quietly did nothing; `run` spun forever on an empty event pump) and
-from outside it (a readiness probe that connects to the port reaches whoever *did* win
+deliberate: a server that did not get its port cannot do its job, and a `Server` that
+accepts nothing would show neither inside the process (every call quietly does nothing)
+nor outside it (a readiness probe that connects to the port reaches whoever *did* win
 the bind, and reports success).
+
+`listen` takes the port on every interface.  Three other doors:
+
+| call | what it binds |
+|---|---|
+| `listen_on(addr, port)` | one address: `"127.0.0.1"` for this machine only, as behind a reverse proxy |
+| `listen_tls(port, cert, key)` | the port over TLS (`https://`, `wss://`); the certificate chain and the private key are PEM **contents**, not paths |
+| `try_listen_tls_on(addr, port, cert, key)` | both, answering an unbound server when it cannot |
+
+`listen_tls` halts on an unusable certificate or key too; it never falls back to an
+unencrypted port.  `try_listen_on` and `try_listen_tls` are the forms that do not halt.
 
 When losing the port is an outcome you mean to handle — retrying elsewhere, scanning a
 range — use `try_listen` and check `bound()`:
@@ -95,13 +106,12 @@ byte-range requests — including to a browser (wasm) client.
 - `req.header(name) -> text` — read a request header case-insensitively
   (`"Range"`, `"Origin"`, `"If-None-Match"`); `""` if absent. (`Request` also
   carries the full `headers: vector<text>`.)
+
 ⚠⚠ **Anything binary must use `respond_bytes`, and the text responses fail SILENTLY on
 it.** `respond` / `respond_typed` take loft `text`, and a `text` built from non-UTF-8 bytes
 is the EMPTY text — `text_from_bytes` documents exactly that. So serving a PNG through them
 answers **`200 OK` with `Content-Length: 0`**: a success the caller cannot tell from an
-empty file, a broken image in the browser, and no error reported anywhere. Measured
-2026-08-21, that is how loft's own review viewer had been serving every `doc/images/*.png`.
-An empty `content_type` defaults to `application/octet-stream`.
+empty file, a broken image in the browser, and no error reported anywhere. An empty `content_type` defaults to `application/octet-stream`.
 
 - `req.respond_with_headers(status, body, headers)` — reply with your own header
   lines (`Content-Range`, `ETag`, CORS, …); `Content-Length` is added
