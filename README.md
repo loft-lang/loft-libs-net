@@ -9,17 +9,21 @@ Multi-package chunk repo for HTTP / WebSocket / game-networking
 primitives.
 
 Per the chunked-repo design in
-[loft's lib_plans/12-library-extraction/](https://github.com/jjstwerff/loft/blob/main/doc/claude/lib_plans/12-library-extraction/README.md)
+[loft's lib_plans/12-library-extraction/](https://github.com/loft-lang/loft/blob/main/doc/claude/lib_plans/12-library-extraction/README.md)
 § Chunk grouping.
 
 ## Packages
 
-| Subdir | Package | Status |
-|---|---|---|
-| [`web/`](web/) | `web` — HTTP client + WebSocket client | v0.3.5 |
-| [`server/`](server/) | `server` — HTTP server + WebSocket server (depends on `web`) | v0.5.1 |
-| [`game_protocol/`](game_protocol/) | `game_protocol` — per-tick state-update + event framing (depends on `web` + `server`) | v0.1.3 |
-| [`ssh/`](ssh/) | `ssh` — SSH client (interactive remote shell; password auth) | v0.1.1 |
+| Subdir | Package |
+|---|---|
+| [`web/`](web/) | `web` — HTTP client + WebSocket client |
+| [`server/`](server/) | `server` — HTTP server + WebSocket server (depends on `web`) |
+| [`game_protocol/`](game_protocol/) | `game_protocol` — per-tick state-update + event framing (depends on `web` + `server`) |
+| [`ssh/`](ssh/) | `ssh` — SSH client (interactive remote shell; password auth) |
+
+Each package's version is the `version` in its `loft.toml`; the registry lists every
+published one (`loft api --registry`).  Every package has a guide at
+`docs/01-getting-started.loft`.
 
 Internal chunk dependency graph:
 
@@ -42,14 +46,8 @@ loft install ssh        # SSH client (interactive remote shell)
 
 ## Versioning + tags
 
-Per-package tag prefix per the multi-package convention:
-
-| Package + version | Git tag |
-|---|---|
-| web 0.3.5 | `web-v0.3.5` |
-| server 0.5.1 | `server-v0.5.1` |
-| game_protocol 0.1.3 | `game_protocol-v0.1.3` |
-| ssh 0.1.1 | `ssh-v0.1.1` |
+Each package versions independently.  Git tags use the **`<package>-v<version>`**
+convention (`web-v0.5.0`).
 
 ## License
 
