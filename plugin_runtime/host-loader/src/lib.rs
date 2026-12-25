@@ -22,14 +22,21 @@ use wasmtime::{
 /// plugin, as on a full machine.
 pub const PLUGIN_MEMORY_MAX: usize = 64 << 20;
 
-/// The fuel one ABI call may burn (about one unit a wasm instruction): a plugin that does not
-/// return within it traps, and the call answers an error.
+/// The most elements a plugin's table may hold: as many as fit in `PLUGIN_MEMORY_MAX` bytes at
+/// one pointer each.  A `table.grow` past it fails inside the plugin.
+pub const PLUGIN_TABLE_MAX: usize = PLUGIN_MEMORY_MAX / std::mem::size_of::<usize>();
+
+/// The fuel one ABI call may burn (one unit a wasm instruction): a plugin that does not return
+/// within it traps, and the call answers an error.  An instruction that fills or copies a
+/// block of memory is one unit too, whatever its size.
 pub const PLUGIN_FUEL_PER_CALL: u64 = 1_000_000_000;
 
-/// The engine plugins run on: it meters fuel, which `PluginInstance::new` requires.
+/// The engine plugins run on: it meters fuel, which `PluginInstance::new` requires, and a module
+/// has at most one memory, the one the ABI names.
 pub fn plugin_engine() -> Engine {
     let mut config = Config::new();
     config.consume_fuel(true);
+    config.wasm_multi_memory(false);
     Engine::new(&config).expect("an engine that meters fuel")
 }
 
@@ -155,12 +162,16 @@ impl PluginInstance {
     /// or has the wrong signature — a module that passed the gate but doesn't
     /// implement the ABI is an author bug, not a trust failure.
     ///
-    /// The instance holds at most `PLUGIN_MEMORY_MAX` bytes, and each ABI call burns at most
+    /// The instance has one memory of at most `PLUGIN_MEMORY_MAX` bytes and one table of at most
+    /// `PLUGIN_TABLE_MAX` elements, and each ABI call burns at most
     /// `PLUGIN_FUEL_PER_CALL`; an engine that does not meter fuel (not `plugin_engine()`) is
     /// refused rather than run without the bound.
     pub fn new(engine: &Engine, module: &Module) -> Result<Self, String> {
         let limits = StoreLimitsBuilder::new()
             .memory_size(PLUGIN_MEMORY_MAX)
+            .memories(1)
+            .table_elements(PLUGIN_TABLE_MAX)
+            .tables(1)
             .instances(1)
             .build();
         let mut store = Store::new(engine, limits);

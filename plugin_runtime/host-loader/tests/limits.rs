@@ -7,15 +7,19 @@
 //   a buffer of 0xFFFF_FFFF bytes  -> refused before the host allocates for it
 //   a call that never returns      -> stopped by its fuel
 //   a 128 MiB memory.grow          -> refused by the 64 MiB ceiling, so the plugin answers empty
+//   a table.grow past its ceiling  -> refused in the same way
+//   a second memory or table       -> the plugin does not load
 
 use ed25519_dalek::{Signer, SigningKey};
 use zt_e_host_loader::{plugin_engine, verify_then_load, PluginInstance};
 
-/// A plugin whose `initial_state` body is `state`; every other export answers nothing.
-fn plugin(state: &str) -> PluginInstance {
+/// A plugin whose `initial_state` body is `state` and that declares `more` as well; every
+/// other export answers nothing.  Or why it did not load.
+fn load(more: &str, state: &str) -> Result<PluginInstance, String> {
     let text = format!(
         r#"(module
   (memory (export "memory") 1)
+  {more}
   (func (export "plugin_alloc") (param i32) (result i32) (i32.const 1024))
   (func (export "plugin_dealloc") (param i32 i32))
   (func (export "initial_state") (result i64) {state})
@@ -30,8 +34,13 @@ fn plugin(state: &str) -> PluginInstance {
     let sig = key.sign(&wasm).to_bytes();
     let engine = plugin_engine();
     let module = verify_then_load(&engine, &wasm, &sig, &[key.verifying_key().to_bytes()])
-        .expect("a plugin signed by a trusted key loads");
-    PluginInstance::new(&engine, &module).expect("the plugin instantiates")
+        .map_err(|e| e.to_string())?;
+    PluginInstance::new(&engine, &module)
+}
+
+/// The same for a plugin that loads and declares nothing more.
+fn plugin(state: &str) -> PluginInstance {
+    load("", state).expect("a plugin signed by a trusted key loads")
 }
 
 #[test]
@@ -59,4 +68,24 @@ fn memory_past_the_ceiling_is_not_granted() {
          (then (i64.const 0)) (else (i64.const 1)))",
     );
     assert_eq!(p.initial_state(), Ok(vec![]));
+}
+
+#[test]
+fn a_table_past_the_ceiling_is_not_granted() {
+    // As the memory above: 16 Mi more elements, twice the ceiling.
+    let mut p = load(
+        "(table $t 1 funcref)",
+        "(if (result i64) (i32.eq (table.grow $t (ref.null func) (i32.const 16777216)) (i32.const -1)) \
+         (then (i64.const 0)) (else (i64.const 1)))",
+    )
+    .expect("a plugin with one small table loads");
+    assert_eq!(p.initial_state(), Ok(vec![]));
+}
+
+#[test]
+fn a_second_memory_or_table_is_refused() {
+    let err = load("(memory $second 1)", "(i64.const 0)").err();
+    assert!(err.is_some(), "a plugin with two memories loads");
+    let err = load("(table $a 1 funcref) (table $b 1 funcref)", "(i64.const 0)").err();
+    assert!(err.is_some(), "a plugin with two tables loads");
 }
