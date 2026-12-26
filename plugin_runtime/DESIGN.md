@@ -154,6 +154,17 @@ trusted_keys)`:
 The verify step is physically before any `wasmtime` call, so "no byte runs
 before verify" is structural, not a convention.
 
+**What a loaded plugin may use.** One memory of at most 64 MiB, one table, and a budget of steps
+for each ABI call: 1,000,000,000 unless the host gives another at load
+(`PluginInstance::with_steps`). A step is a wasm instruction, and an instruction that fills or
+copies a block takes steps for the size of the block. A call that uses up its budget is stopped
+and answers an error.
+
+The budget counts steps, not time. Growing the memory takes about one step whatever its size, so
+a plugin that does nothing but grow runs longer on the same budget than one that computes; the
+memory ceiling bounds the size it can reach. A host that needs a shorter worst case gives a
+smaller budget at load. `host-loader/tests/limits.rs` holds these bounds.
+
 Tests (`host-loader/tests/security_gate.rs`) run the four cells F1–F4 plus the
 fail-closed boundaries (empty trust list, short signature).
 

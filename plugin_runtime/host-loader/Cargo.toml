@@ -21,8 +21,9 @@ publish = false
 # so the host verifies exactly what loft-keygen signs.
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 # Default features off keeps the build lean; cranelift+runtime is all the
-# embedder needs to compile + run a module.
-wasmtime = { version = "27", default-features = false, features = ["cranelift", "runtime"] }
+# embedder needs to compile + run a module.  From 48 on, an instruction that fills or copies
+# a block of memory burns fuel for the size of the block (tests/limits.rs).
+wasmtime = { version = "48.0.12", default-features = false, features = ["cranelift", "runtime"] }
 
 [[bin]]
 name = "load-plugin"
