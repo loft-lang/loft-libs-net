@@ -38,7 +38,7 @@ fn main() {
 
 fn serve_one(port: integer) {
   srv = server::listen(port);
-  for req in srv {                       // one Request per connection; `next` blocks
+  for req in srv {                       // one Request per connection; waits for a client
     if req.path == "/hello" { req.respond_html("<h1>Hello from loft</h1>"); }
     else { req.respond_404(); }
     break;                               // a real server keeps looping
@@ -116,8 +116,6 @@ fn the_accept_that_does_not_wait() {
 // non-UTF-8 bytes is the EMPTY text. So serving a PNG through them answers
 // **200 OK with Content-Length: 0** — a success the caller cannot tell from an
 // empty file, a broken image in the browser, and nothing reported anywhere.
-// Measured: that is how loft's own review viewer served every `doc/images/*.png`
-// for a while.
 //
 // `respond_bytes(status, bytes, content_type)` is the one that carries them.
 // The check below is on the value that reaches the responder rather than on a
