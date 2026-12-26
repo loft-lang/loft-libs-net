@@ -26,10 +26,12 @@ pub const PLUGIN_MEMORY_MAX: usize = 64 << 20;
 /// one pointer each.  A `table.grow` past it fails inside the plugin.
 pub const PLUGIN_TABLE_MAX: usize = PLUGIN_MEMORY_MAX / std::mem::size_of::<usize>();
 
-/// The fuel one ABI call may burn (one unit a wasm instruction): a plugin that does not return
-/// within it traps, and the call answers an error.  An instruction that fills or copies a
-/// block of memory is one unit too, whatever its size.
-pub const PLUGIN_FUEL_PER_CALL: u64 = 1_000_000_000;
+/// The steps one ABI call may take where the host gives no budget of its own
+/// (`PluginInstance::with_steps`).  A step is a wasm instruction; one that fills or copies a
+/// block takes steps for the size of the block.  A plugin that does not return within them
+/// traps, and the call answers an error.  Steps are not time: growing the memory takes about
+/// one step whatever its size, which `PLUGIN_MEMORY_MAX` bounds.
+pub const PLUGIN_STEPS_PER_CALL: u64 = 1_000_000_000;
 
 /// The engine plugins run on: it meters fuel, which `PluginInstance::new` requires, and a module
 /// has at most one memory, the one the ABI names.
@@ -145,6 +147,7 @@ impl std::error::Error for LoadError {}
 /// over the (ptr,len)->(ptr,len) byte-buffer ABI (DESIGN.md § E1).
 pub struct PluginInstance {
     store: Store<StoreLimits>,
+    steps_per_call: u64,
     memory: Memory,
     alloc: TypedFunc<u32, u32>,
     dealloc: TypedFunc<(u32, u32), ()>,
@@ -163,10 +166,20 @@ impl PluginInstance {
     /// implement the ABI is an author bug, not a trust failure.
     ///
     /// The instance has one memory of at most `PLUGIN_MEMORY_MAX` bytes and one table of at most
-    /// `PLUGIN_TABLE_MAX` elements, and each ABI call burns at most
-    /// `PLUGIN_FUEL_PER_CALL`; an engine that does not meter fuel (not `plugin_engine()`) is
-    /// refused rather than run without the bound.
+    /// `PLUGIN_TABLE_MAX` elements, and each ABI call takes at most
+    /// `PLUGIN_STEPS_PER_CALL` steps; an engine that does not meter fuel (not `plugin_engine()`)
+    /// is refused rather than run without the bound.
     pub fn new(engine: &Engine, module: &Module) -> Result<Self, String> {
+        Self::with_steps(engine, module, PLUGIN_STEPS_PER_CALL)
+    }
+
+    /// [`PluginInstance::new`] for a plugin whose calls, and whose own start, take at most
+    /// `steps_per_call` steps each.
+    pub fn with_steps(
+        engine: &Engine,
+        module: &Module,
+        steps_per_call: u64,
+    ) -> Result<Self, String> {
         let limits = StoreLimitsBuilder::new()
             .memory_size(PLUGIN_MEMORY_MAX)
             .memories(1)
@@ -177,7 +190,7 @@ impl PluginInstance {
         let mut store = Store::new(engine, limits);
         store.limiter(|l| l);
         store
-            .set_fuel(PLUGIN_FUEL_PER_CALL)
+            .set_fuel(steps_per_call)
             .map_err(|_| "the engine does not meter fuel: build it with plugin_engine()")?;
         let instance =
             Instance::new(&mut store, module, &[]).map_err(|e| format!("instantiate: {e}"))?;
@@ -202,6 +215,7 @@ impl PluginInstance {
             load_snapshot: func!("load_snapshot", (u32, u32), u64),
             memory,
             store,
+            steps_per_call,
         })
     }
 
@@ -218,10 +232,10 @@ impl PluginInstance {
         Ok((ptr, len))
     }
 
-    /// A fresh fuel budget for the ABI call about to start.
+    /// A fresh step budget for the ABI call about to start.
     fn arm(&mut self) -> Result<(), String> {
         self.store
-            .set_fuel(PLUGIN_FUEL_PER_CALL)
+            .set_fuel(self.steps_per_call)
             .map_err(|e| format!("fuel: {e}"))
     }
 

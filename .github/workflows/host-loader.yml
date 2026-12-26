@@ -1,0 +1,25 @@
+# The plugin host loader is a Rust program no loft package builds: its tests run here.
+name: host-loader
+on:
+  push:
+    branches: [main]
+    paths: ["plugin_runtime/**", ".github/workflows/host-loader.yml"]
+  pull_request:
+    paths: ["plugin_runtime/**", ".github/workflows/host-loader.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: plugin_runtime/host-loader
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the tests
+        run: cargo test --locked --no-run
+        timeout-minutes: 20
+      - name: Run them
+        run: cargo test --locked
+        timeout-minutes: 5
